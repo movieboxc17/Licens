@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Registreringsnummer Anteckningar</title>
+  <meta name="theme-color" content="#0B6CF9" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='44' y='10' rx='6' fill='%230B6CF9'/%3E%3Crect width='56' height='36' x='4' y='14' rx='4' fill='white'/%3E%3Ctext x='32' y='38' text-anchor='middle' font-size='18' font-family='monospace' fill='%230B6CF9'%3ESE%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #0b0e12;
+      --card: #121720;
+      --muted: #8892a0;
+      --text: #eaf0ff;
+      --accent: #0B6CF9;
+      --accent-2: #2fd6ff;
+      --danger: #ff4d6d;
+      --ok: #22c55e;
+      --border: #1b2330;
+      --input: #0f1420;
+      --shadow: 0 10px 30px rgba(11,108,249,0.15);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"; }
+    body { margin: 0; display: grid; grid-template-rows: auto 1fr auto; }
+
+    header {
+      position: sticky; top: 0; z-index: 5;
+      backdrop-filter: saturate(1.2) blur(10px);
+      background: linear-gradient(180deg, rgba(11,14,18,0.85), rgba(11,14,18,0.6));
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar {
+      max-width: 900px; margin: 0 auto; padding: 14px 16px;
+      display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 12px; font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .brand .badge {
+      width: 42px; height: 28px; border-radius: 6px; background: var(--accent);
+      position: relative; box-shadow: var(--shadow);
+    }
+    .brand .badge::after {
+      content: "SE"; color: var(--accent); position: absolute; inset: 2px; border-radius: 4px; background: #fff;
+      display: grid; place-items: center; font-weight: 800;
+    }
+    .brand span { font-size: 18px; }
+    .actions { display: flex; gap: 8px; }
+
+    .btn {
+      appearance: none; border: 1px solid var(--border); color: var(--text); background: var(--card);
+      padding: 10px 12px; border-radius: 10px; font-weight: 600; transition: .2s ease;
+    }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #041834; border-color: transparent; }
+    .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+    .btn:active { transform: translateY(0); opacity: 1; }
+
+    main { max-width: 900px; width: 100%; margin: 0 auto; padding: 16px; }
+    .grid { display: grid; gap: 16px; }
+    @media (min-width: 760px) {
+      .grid { grid-template-columns: 380px 1fr; }
+    }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      box-shadow: var(--shadow);
+    }
+    .card .header { padding: 14px 14px 0 14px; }
+    .card .content { padding: 14px; }
+
+    .field { display: grid; gap: 6px; margin-bottom: 12px; }
+    label { font-size: 13px; color: var(--muted); }
+    input[type="text"], input[type="search"], textarea, select {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      background: var(--input); color: var(--text); font-size: 16px;
+      outline: none; transition: border-color .2s ease, box-shadow .2s ease;
+    }
+    input:focus, textarea:focus, select:focus {
+      border-color: var(--accent); box-shadow: 0 0 0 3px rgba(11,108,249,0.2);
+    }
+    textarea { min-height: 120px; resize: vertical; }
+
+    .plate-input {
+      font-family: monospace; text-transform: uppercase; letter-spacing: 1px;
+    }
+
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 480px) { .row { grid-template-columns: 1fr; } }
+
+    .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+    .toolbar .btn { padding: 8px 10px; font-size: 14px; }
+
+    .list-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .pill { font-size: 12px; color: var(--muted); padding: 4px 8px; border: 1px solid var(--border); border-radius: 999px; }
+
+    .item {
+      display: grid; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: 14px; background: #0f141d;
+      transition: .2s ease; position: relative;
+    }
+    .item:hover { border-color: #25406d; }
+    .plate {
+      display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px;
+      background: #0a111d; border: 1px solid #223048; font-weight: 800; letter-spacing: 1px; font-family: monospace;
+    }
+    .plate::before {
+      content: "SE"; font-size: 12px; font-weight: 900; color: #0a111d; background: #7fb1ff; border-radius: 6px; padding: 4px 6px;
+    }
+    .meta { display: flex; gap: 8px; flex-wrap: wrap; }
+    .meta .tag { font-size: 12px; color: var(--muted); padding: 4px 8px; border-radius: 8px; border: 1px dashed var(--border); }
+    .note { color: #cdd7ea; white-space: pre-wrap; }
+    .actions-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    .empty {
+      text-align: center; color: var(--muted); padding: 24px; border: 2px dashed var(--border); border-radius: 16px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 12px 16px; color: var(--muted);
+      background: linear-gradient(180deg, rgba(11,14,18,0.6), rgba(11,14,18,0.85));
+    }
+    footer .inner { max-width: 900px; margin: 0 auto; font-size: 13px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+    /* Toasts */
+    .toast {
+      position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%) translateY(20px);
+      background: #0f141d; border: 1px solid var(--border); color: var(--text); padding: 10px 14px; border-radius: 10px;
+      box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: .25s ease;
+      font-size: 14px;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+    .toast.ok { border-color: rgba(34,197,94,.4); }
+    .toast.warn { border-color: rgba(255,196,77,.4); }
+    .toast.err { border-color: rgba(255,77,109,.5); }
+
+    /* iOS safe area support */
+    .topbar, main, footer { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+    header { padding-top: env(safe-area-inset-top); }
+    footer { padding-bottom: env(safe-area-inset-bottom); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="topbar">
+      <div class="brand">
+        <div class="badge" aria-hidden="true"></div>
+        <span>Regnr Anteckningar</span>
+      </div>
+      <div class="actions">
+        <button class="btn" id="exportBtn" title="Exportera JSON">Exportera</button>
+        <button class="btn" id="importBtn" title="Importera JSON">Importera</button>
+        <button class="btn" id="backupBtn" title="Säkerhetskopiera">Säkerhetskopiera</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <div class="grid">
+      <!-- Form card -->
+      <section class="card" aria-labelledby="formTitle">
+        <div class="header">
+          <h2 id="formTitle" style="margin:0;font-size:18px;">Lägg till/uppdatera registreringsnummer</h2>
+        </div>
+        <div class="content">
+          <form id="plateForm" autocomplete="off">
+            <div class="field">
+              <label for="plate">Registreringsnummer (svenskt format, t.ex. ABC123)</label>
+              <input id="plate" class="plate-input" type="text" inputmode="latin-prose" placeholder="ABC123 eller ABC12A"
+                     required maxlength="7" />
+            </div>
+
+            <div class="row">
+              <div class="field">
+                <label for="make">Märke</label>
+                <input id="make" type="text" placeholder="Volvo, Saab, BMW ..." />
+              </div>
+              <div class="field">
+                <label for="model">Modell</label>
+                <input id="model" type="text" placeholder="240, 9-3, 320d ..." />
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="field">
+                <label for="color">Färg</label>
+                <input id="color" type="text" placeholder="Blå, Svart, Silver ..." />
+              </div>
+              <div class="field">
+                <label for="year">Årsmodell</label>
+                <input id="year" type="text" inputmode="numeric" placeholder="2015" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="owner">Ägare</label>
+              <input id="owner" type="text" placeholder="Namn eller anteckning om ägaren" />
+            </div>
+
+            <div class="field">
+              <label for="notes">Anteckningar</label>
+              <textarea id="notes" placeholder="Valfri info: plats, status, observationer..."></textarea>
+            </div>
+
+            <div class="toolbar">
+              <button class="btn primary" type="submit">Spara</button>
+              <button class="btn" type="button" id="clearForm">Rensa formulär</button>
+              <button class="btn" type="button" id="deleteBtn" title="Ta bort posten">Ta bort</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- List/search card -->
+      <section class="card" aria-labelledby="listTitle">
+        <div class="header">
+          <h2 id="listTitle" style="margin:0;font-size:18px;">Register</h2>
+        </div>
+        <div class="content">
+          <div class="field">
+            <label for="search">Sök (regnr, märke, modell, färg, ägare, anteckningar)</label>
+            <input id="search" type="search" placeholder="Sök..." />
+          </div>
+
+          <div class="toolbar" style="margin-bottom:8px;">
+            <select id="sortSelect" aria-label="Sortera">
+              <option value="updated_desc">Senast uppdaterad</option>
+              <option value="plate_asc">Regnr A→Ö</option>
+              <option value="plate_desc">Regnr Ö→A</option>
+              <option value="make_asc">Märke A→Ö</option>
+              <option value="make_desc">Märke Ö→A</option>
+            </select>
+            <button class="btn" id="addNewBtn">Ny post</button>
+            <button class="btn" id="clearAllBtn">Rensa allt</button>
+          </div>
+
+          <div class="list-header">
+            <span class="pill" id="countPill">0 poster</span>
+            <span class="pill" id="storagePill">Lagring: localStorage</span>
+          </div>
+
+          <div id="list" class="list">
+            <div class="empty">Inga poster ännu. Lägg till en ovan!</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="inner">
+      <div>All data sparas lokalt på din enhet. Ingen server används.</div>
+      <div>Tips: Exportera som backup regelbundet.</div>
+    </div>
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // Simple local database using localStorage
+    const DB_KEY = 'plate_notes_db_v1';
+
+    const el = {
+      form: document.getElementById('plateForm'),
+      plate: document.getElementById('plate'),
+      make: document.getElementById('make'),
+      model: document.getElementById('model'),
+      color: document.getElementById('color'),
+      year: document.getElementById('year'),
+      owner: document.getElementById('owner'),
+      notes: document.getElementById('notes'),
+      search: document.getElementById('search'),
+      list: document.getElementById('list'),
+      sort: document.getElementById('sortSelect'),
+      countPill: document.getElementById('countPill'),
+      toast: document.getElementById('toast'),
+      clearForm: document.getElementById('clearForm'),
+      deleteBtn: document.getElementById('deleteBtn'),
+      addNewBtn: document.getElementById('addNewBtn'),
+      clearAllBtn: document.getElementById('clearAllBtn'),
+      exportBtn: document.getElementById('exportBtn'),
+      importBtn: document.getElementById('importBtn'),
+      backupBtn: document.getElementById('backupBtn'),
+    };
+
+    // Normalize Swedish plate: ABC123 or ABC12A
+    function normalizePlate(str) {
+      return (str || '')
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, '')
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 7);
+    }
+
+    function isValidSwedishPlate(str) {
+      const s = normalizePlate(str);
+      // Classic: 3 letters + 3 digits
+      const classic = /^[A-ZÅÄÖ]{3}[0-9]{3}$/;
+      // New format: 3 letters + 2 digits + 1 letter
+      const newfmt = /^[A-ZÅÄÖ]{3}[0-9]{2}[A-ZÅÄÖ]$/;
+      return classic.test(s) || newfmt.test(s);
+    }
+
+    function loadDB() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        if (!raw) return { items: [], createdAt: Date.now(), updatedAt: Date.now(), version: 1 };
+        const obj = JSON.parse(raw);
+        if (!obj.items) obj.items = [];
+        return obj;
+      } catch (e) {
+        console.warn('Failed to parse DB', e);
+        return { items: [], createdAt: Date.now(), updatedAt: Date.now(), version: 1 };
+      }
+    }
+
+    function saveDB(db) {
+      db.updatedAt = Date.now();
+      localStorage.setItem(DB_KEY, JSON.stringify(db));
+    }
+
+    function upsertItem(db, item) {
+      const idx = db.items.findIndex(x => x.plate === item.plate);
+      if (idx >= 0) {
+        db.items[idx] = { ...db.items[idx], ...item, updatedAt: Date.now() };
+      } else {
+        db.items.push({ ...item, createdAt: Date.now(), updatedAt: Date.now() });
+      }
+      saveDB(db);
+    }
+
+    function deleteItem(db, plate) {
+      const s = normalizePlate(plate);
+      const before = db.items.length;
+      db.items = db.items.filter(x => x.plate !== s);
+      saveDB(db);
+      return before !== db.items.length;
+    }
+
+    function clearAll() {
+      localStorage.removeItem(DB_KEY);
+    }
+
+    function showToast(message, type = 'ok') {
+      el.toast.textContent = message;
+      el.toast.classList.remove('ok','warn','err','show');
+      el.toast.classList.add(type);
+      requestAnimationFrame(() => el.toast.classList.add('show'));
+      setTimeout(() => el.toast.classList.remove('show'), 2000);
+    }
+
+    function renderList() {
+      const db = loadDB();
+      const q = (el.search.value || '').toLowerCase().trim();
+      let items = [...db.items];
+
+      // Sort
+      const sortV = el.sort.value;
+      items.sort((a, b) => {
+        switch (sortV) {
+          case 'plate_asc': return a.plate.localeCompare(b.plate);
+          case 'plate_desc': return b.plate.localeCompare(a.plate);
+          case 'make_asc': return (a.make||'').localeCompare(b.make||'');
+          case 'make_desc': return (b.make||'').localeCompare(a.make||'');
+          case 'updated_desc': default: return (b.updatedAt||0) - (a.updatedAt||0);
+        }
+      });
+
+      // Filter
+      const match = (x) => {
+        if (!q) return true;
+        const hay = [
+          x.plate, x.make, x.model, x.color, x.year, x.owner, x.notes
+        ].map(v => (v || '').toString().toLowerCase()).join(' ');
+        return hay.includes(q);
+      };
+      const filtered = items.filter(match);
+
+      el.countPill.textContent = `${filtered.length} poster`;
+
+      if (!filtered.length) {
+        el.list.innerHTML = `<div class="empty">Inget hittades. Prova att lägga till eller ändra din sökning.</div>`;
+        return;
+      }
+
+      const fmtDate = (ms) => {
+        try {
+          const d = new Date(ms);
+          return `${d.toLocaleDateString()} ${d.toLocaleTimeString().slice(0,5)}`;
+        } catch { return ''; }
+      };
+
+      el.list.innerHTML = filtered.map(x => `
+        <article class="item" data-plate="${x.plate}">
+          <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;">
+            <div class="plate" title="Registreringsskylt">${x.plate}</div>
+            <div class="meta">
+              ${x.make ? `<span class="tag">${x.make}</span>` : ''}
+              ${x.model ? `<span class="tag">${x.model}</span>` : ''}
+              ${x.color ? `<span class="tag">${x.color}</span>` : ''}
+              ${x.year ? `<span class="tag">År ${x.year}</span>` : ''}
+              ${x.owner ? `<span class="tag">Ägare: ${x.owner}</span>` : ''}
+            </div>
+          </div>
+          ${x.notes ? `<div class="note">${escapeHtml(x.notes)}</div>` : ''}
+          <div class="actions-row">
+            <button class="btn" data-action="edit">Redigera</button>
+            <button class="btn" data-action="copy">Kopiera</button>
+            <button class="btn" data-action="delete">Ta bort</button>
+            <span style="flex:1"></span>
+            <small class="pill">Uppd: ${fmtDate(x.updatedAt)}</small>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return (str || '').replace(/[&<>"']/g, c => ({
+        '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+      }[c]));
+    }
+
+    function fillFormFromItem(item) {
+      el.plate.value = item.plate || '';
+      el.make.value = item.make || '';
+      el.model.value = item.model || '';
+      el.color.value = item.color || '';
+      el.year.value = item.year || '';
+      el.owner.value = item.owner || '';
+      el.notes.value = item.notes || '';
+    }
+
+    function getFormData() {
+      const plate = normalizePlate(el.plate.value);
+      return {
+        plate,
+        make: (el.make.value || '').trim(),
+        model: (el.model.value || '').trim(),
+        color: (el.color.value || '').trim(),
+        year: (el.year.value || '').trim(),
+        owner: (el.owner.value || '').trim(),
+        notes: (el.notes.value || '').trim(),
+      };
+    }
+
+    // Event: submit
+    el.form.addEventListener('submit', (ev) => {
+      ev.preventDefault();
+      const db = loadDB();
+      const data = getFormData();
+      if (!data.plate) {
+        showToast('Ange registreringsnummer', 'warn');
+        el.plate.focus();
+        return;
+      }
+      if (!isValidSwedishPlate(data.plate)) {
+        showToast('Ogiltigt svenskt format (ex: ABC123 eller ABC12A)', 'err');
+        el.plate.focus();
+        return;
+      }
+      upsertItem(db, data);
+      renderList();
+      showToast('Sparat');
+    });
+
+    el.clearForm.addEventListener('click', () => {
+      el.form.reset();
+      el.plate.focus();
+    });
+
+    el.deleteBtn.addEventListener('click', () => {
+      const plate = normalizePlate(el.plate.value);
+      if (!plate) {
+        showToast('Ange regnr att ta bort', 'warn');
+        return;
+      }
+      const db = loadDB();
+      const ok = deleteItem(db, plate);
+      if (ok) {
+        showToast('Togs bort');
+        el.form.reset();
+        renderList();
+      } else {
+        showToast('Hittade inte posten', 'warn');
+      }
+    });
+
+    el.addNewBtn.addEventListener('click', () => {
+      el.form.reset();
+      el.plate.focus();
+    });
+
+    el.clearAllBtn.addEventListener('click', () => {
+      const sure = confirm('Ta bort ALLA poster? Detta går inte att ångra.');
+      if (!sure) return;
+      clearAll();
+      renderList();
+      showToast('Alla poster rensades', 'ok');
+    });
+
+    el.search.addEventListener('input', () => renderList());
+    el.sort.addEventListener('change', () => renderList());
+
+    // Delegate list actions
+    el.list.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-action]');
+      if (!btn) return;
+      const article = ev.target.closest('article.item');
+      if (!article) return;
+      const plate = article.dataset.plate;
+
+      const db = loadDB();
+      const item = db.items.find(x => x.plate === plate);
+      if (!item) return;
+
+      const action = btn.dataset.action;
+      if (action === 'edit') {
+        fillFormFromItem(item);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else if (action === 'copy') {
+        const text = `${item.plate}
+Märke: ${item.make || '-'}
+Modell: ${item.model || '-'}
+Färg: ${item.color || '-'}
+År: ${item.year || '-'}
+Ägare: ${item.owner || '-'}
+Anteckningar: ${item.notes || '-'}`;
+        navigator.clipboard?.writeText(text).then(() => {
+          showToast('Kopierat till urklipp', 'ok');
+        }).catch(() => showToast('Kunde inte kopiera', 'warn'));
+      } else if (action === 'delete') {
+        const sure = confirm(`Ta bort ${item.plate}?`);
+        if (!sure) return;
+        deleteItem(db, plate);
+        renderList();
+        showToast('Togs bort', 'ok');
+      }
+    });
+
+    // Export / Import / Backup
+    el.exportBtn.addEventListener('click', () => {
+      const db = loadDB();
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const ts = new Date().toISOString().replace(/[:.]/g,'-');
+      a.href = url;
+      a.download = `regnr-backup-${ts}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exporterat JSON', 'ok');
+    });
+
+    el.importBtn.addEventListener('click', async () => {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = 'application/json';
+      input.onchange = async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const json = JSON.parse(text);
+          if (!json || !Array.isArray(json.items)) throw new Error('Felaktig fil');
+          localStorage.setItem(DB_KEY, JSON.stringify(json));
+          renderList();
+          showToast('Importerade data', 'ok');
+        } catch (e) {
+          console.error(e);
+          showToast('Import misslyckades', 'err');
+        }
+      };
+      input.click();
+    });
+
+    el.backupBtn.addEventListener('click', () => {
+      // Quick backup to navigator.storage.persist if available
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().then(granted => {
+          showToast(granted ? 'Lagring prioriterad på enheten' : 'Kunde inte prioritera lagring', granted ? 'ok' : 'warn');
+        });
+      } else {
+        showToast('Persistens stöds ej i denna webbläsare', 'warn');
+      }
+    });
+
+    // Helper: Prefill from URL ?plate=ABC123
+    function prefillFromURL() {
+      const params = new URLSearchParams(location.search);
+      const p = params.get('plate');
+      if (p) {
+        el.plate.value = normalizePlate(p);
+      }
+    }
+
+    // iOS input cursor fix for uppercasing
+    el.plate.addEventListener('input', () => {
+      const v = el.plate.value;
+      const selStart = el.plate.selectionStart;
+      const selEnd = el.plate.selectionEnd;
+      el.plate.value = v.toUpperCase();
+      try {
+        el.plate.setSelectionRange(selStart, selEnd);
+      } catch {}
+    });
+
+    // Initial render
+    prefillFromURL();
+    renderList();
+  </script>
+</body>
+</html>
