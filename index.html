@@ -435,6 +435,62 @@
       }
     }
 
+    /* IndexedDB helpers for storing full-size images (to avoid large localStorage use) */
+    function openImageDB() {
+      return new Promise((resolve, reject) => {
+        try {
+          const req = indexedDB.open('plate_notes_images', 1);
+          req.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('images')) db.createObjectStore('images');
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error || new Error('IndexedDB open error'));
+        } catch (e) { reject(e); }
+      });
+    }
+
+    function idbPut(key, dataUrl) {
+      return openImageDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('images', 'readwrite');
+        const store = tx.objectStore('images');
+        const r = store.put(dataUrl, key);
+        r.onsuccess = () => {};
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error || new Error('idb put error')); };
+      }));
+    }
+
+    function idbGet(key) {
+      return openImageDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('images', 'readonly');
+        const store = tx.objectStore('images');
+        const r = store.get(key);
+        r.onsuccess = () => { db.close(); resolve(r.result); };
+        r.onerror = () => { db.close(); reject(r.error || new Error('idb get error')); };
+      }));
+    }
+
+    function idbDelete(key) {
+      return openImageDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('images', 'readwrite');
+        const store = tx.objectStore('images');
+        const r = store.delete(key);
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error || new Error('idb delete error')); };
+      }));
+    }
+
+    function idbClearAll() {
+      return openImageDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('images', 'readwrite');
+        const store = tx.objectStore('images');
+        const r = store.clear();
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onerror = () => { db.close(); reject(tx.error || new Error('idb clear error')); };
+      }));
+    }
+
     function saveDB(db) {
       db.updatedAt = Date.now();
       localStorage.setItem(DB_KEY, JSON.stringify(db));
@@ -532,7 +588,7 @@
             <button class="btn" data-action="copy">Kopiera</button>
             <button class="btn" data-action="delete">Ta bort</button>
             <button class="btn" data-action="view" title="Visa bild">Visa bild</button>
-            ${x.photo ? `<button class="btn" data-action="removePhoto" title="Ta bort bild">Ta bort bild</button>` : ''}
+            ${(x.photoKey || x.photo) ? `<button class="btn" data-action="removePhoto" title="Ta bort bild">Ta bort bild</button>` : ''}
             <span style="flex:1"></span>
             <small class="pill">Uppd: ${fmtDate(x.updatedAt)}</small>
           </div>
@@ -554,9 +610,39 @@
       el.year.value = item.year || '';
       el.owner.value = item.owner || '';
       el.notes.value = item.notes || '';
-      if (item.photo) {
+      // If item has a full image in IndexedDB, fetch it for preview; otherwise use legacy item.photo
+      if (item.photoKey) {
+        // set thumbnail immediately if present
+        if (item.photoThumb) el.photoPreviewImg.dataset.thumb = item.photoThumb;
+        else delete el.photoPreviewImg.dataset.thumb;
+        // fetch full image async
+        idbGet(item.photoKey).then(src => {
+          if (src) {
+            el.photoPreviewImg.src = src;
+            el.photoPreviewImg.dataset.photoKey = item.photoKey;
+            el.photoPreview.style.display = 'block';
+          } else if (item.photo) {
+            el.photoPreviewImg.src = item.photo;
+            delete el.photoPreviewImg.dataset.photoKey;
+            el.photoPreview.style.display = 'block';
+          } else {
+            el.photoPreviewImg.src = '';
+            delete el.photoPreviewImg.dataset.photoKey;
+            el.photoPreview.style.display = 'none';
+          }
+        }).catch(() => {
+          if (item.photo) {
+            el.photoPreviewImg.src = item.photo;
+            delete el.photoPreviewImg.dataset.photoKey;
+            el.photoPreview.style.display = 'block';
+          } else {
+            el.photoPreviewImg.src = '';
+            delete el.photoPreviewImg.dataset.photoKey;
+            el.photoPreview.style.display = 'none';
+          }
+        });
+      } else if (item.photo) {
         el.photoPreviewImg.src = item.photo;
-        // prefer stored thumbnail if present
         if (item.photoThumb) el.photoPreviewImg.dataset.thumb = item.photoThumb; else delete el.photoPreviewImg.dataset.thumb;
         el.photoPreview.style.display = 'block';
       } else {
@@ -582,8 +668,8 @@
       };
     }
 
-    // Event: submit
-    el.form.addEventListener('submit', (ev) => {
+    // Event: submit — now supports storing full image into IndexedDB and thumbnail in localStorage DB
+    el.form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const db = loadDB();
       const data = getFormData();
@@ -597,6 +683,31 @@
         el.plate.focus();
         return;
       }
+      // If preview contains a full image, store it in IndexedDB and only keep thumb in localStorage
+      try {
+        const full = el.photoPreviewImg.src;
+        const thumb = el.photoPreviewImg.dataset.thumb;
+        if (full) {
+          const existingKey = el.photoPreviewImg.dataset.photoKey;
+          if (existingKey) {
+            // preview is from an existing stored image; reuse key
+            data.photoKey = existingKey;
+            if (thumb) data.photoThumb = thumb;
+            delete data.photo;
+          } else {
+            // generate a stable key: plate_timestamp
+            const photoKey = `${data.plate || 'p'}_${Date.now()}`;
+            await idbPut(photoKey, full);
+            data.photoKey = photoKey;
+            if (thumb) data.photoThumb = thumb;
+            // don't store the large data URL in localStorage
+            delete data.photo;
+          }
+        }
+      } catch (e) {
+        console.warn('Could not store image in IndexedDB', e);
+      }
+
       upsertItem(db, data);
       renderList();
       showToast('Sparat');
@@ -622,6 +733,7 @@
       el.form.reset();
       el.photoPreviewImg.src = '';
       delete el.photoPreviewImg.dataset.thumb;
+      delete el.photoPreviewImg.dataset.photoKey;
       el.photoPreview.style.display = 'none';
       el.plate.focus();
     });
@@ -633,11 +745,18 @@
         return;
       }
       const db = loadDB();
+      const item = db.items.find(x => x.plate === plate);
       const ok = deleteItem(db, plate);
       if (ok) {
+        // delete associated full image from IndexedDB if present
+        if (item?.photoKey) {
+          idbDelete(item.photoKey).catch(() => {});
+        }
         showToast('Togs bort');
         el.form.reset();
         el.photoPreviewImg.src = '';
+        delete el.photoPreviewImg.dataset.photoKey;
+        delete el.photoPreviewImg.dataset.thumb;
         el.photoPreview.style.display = 'none';
         renderList();
       } else {
@@ -648,6 +767,8 @@
     el.addNewBtn.addEventListener('click', () => {
       el.form.reset();
       el.photoPreviewImg.src = '';
+      delete el.photoPreviewImg.dataset.photoKey;
+      delete el.photoPreviewImg.dataset.thumb;
       el.photoPreview.style.display = 'none';
       el.plate.focus();
     });
@@ -656,10 +777,14 @@
       const sure = confirm('Ta bort ALLA poster? Detta går inte att ångra.');
       if (!sure) return;
       clearAll();
+      // also clear images stored in IndexedDB
+      idbClearAll().catch(() => {});
       renderList();
       // clear any preview
       el.form.reset();
       el.photoPreviewImg.src = '';
+      delete el.photoPreviewImg.dataset.thumb;
+      delete el.photoPreviewImg.dataset.photoKey;
       el.photoPreview.style.display = 'none';
       showToast('Alla poster rensades', 'ok');
     });
@@ -698,10 +823,21 @@ Anteckningar: ${item.notes || '-'}`;
         const sure = confirm(`Ta bort ${item.plate}?`);
         if (!sure) return;
         deleteItem(db, plate);
+        // remove full image from IndexedDB if present
+        if (item.photoKey) idbDelete(item.photoKey).catch(() => {});
         renderList();
         showToast('Togs bort', 'ok');
-      } else if (action === 'view') {
-        if (item.photo) {
+  } else if (action === 'view') {
+        // prefer IndexedDB stored full image
+        if (item.photoKey) {
+          idbGet(item.photoKey).then(src => {
+            if (src) openImageModal(src, `${item.plate || 'photo'}-photo.jpg`);
+            else if (item.photo) openImageModal(item.photo, `${item.plate || 'photo'}-photo.jpg`);
+            else showToast('Ingen bild finns', 'warn');
+          }).catch(() => {
+            if (item.photo) openImageModal(item.photo, `${item.plate || 'photo'}-photo.jpg`); else showToast('Ingen bild finns', 'warn');
+          });
+        } else if (item.photo) {
           openImageModal(item.photo, `${item.plate || 'photo'}-photo.jpg`);
         } else {
           showToast('Ingen bild finns', 'warn');
@@ -711,6 +847,11 @@ Anteckningar: ${item.notes || '-'}`;
         if (!sure) return;
         const idx = db.items.findIndex(x => x.plate === plate);
         if (idx >= 0) {
+          // delete full image from IndexedDB if present
+          if (db.items[idx].photoKey) {
+            idbDelete(db.items[idx].photoKey).catch(() => {});
+            db.items[idx].photoKey = undefined;
+          }
           db.items[idx].photo = undefined;
           db.items[idx].photoThumb = undefined;
           db.items[idx].updatedAt = Date.now();
@@ -729,7 +870,12 @@ Anteckningar: ${item.notes || '-'}`;
       const plate = article?.dataset?.plate;
       const db = loadDB();
       const item = db.items.find(x => x.plate === plate);
-      if (item && item.photo) openImageModal(item.photo, `${item.plate}-photo.jpg`);
+      if (!item) return;
+      if (item.photoKey) {
+        idbGet(item.photoKey).then(src => { if (src) openImageModal(src, `${item.plate}-photo.jpg`); else if (item.photo) openImageModal(item.photo, `${item.plate}-photo.jpg`); });
+      } else if (item.photo) {
+        openImageModal(item.photo, `${item.plate}-photo.jpg`);
+      }
     });
 
     // support keyboard Enter on mobile save button for accessibility
@@ -737,16 +883,36 @@ Anteckningar: ${item.notes || '-'}`;
 
     // Export / Import / Backup
     el.exportBtn.addEventListener('click', () => {
-      const db = loadDB();
-      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      const ts = new Date().toISOString().replace(/[:.]/g,'-');
-      a.href = url;
-      a.download = `regnr-backup-${ts}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Exporterat JSON', 'ok');
+      // Export: include full images stored in IndexedDB where possible
+      (async () => {
+        try {
+          const db = loadDB();
+          const out = { ...db, items: [] };
+          for (const it of db.items) {
+            const copy = { ...it };
+            if (it.photoKey) {
+              try {
+                // eslint-disable-next-line no-await-in-loop
+                const full = await idbGet(it.photoKey);
+                if (full) copy.photo = full; // embed full image into export
+              } catch (e) { /* ignore */ }
+            }
+            out.items.push(copy);
+          }
+          const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          const ts = new Date().toISOString().replace(/[:.]/g,'-');
+          a.href = url;
+          a.download = `regnr-backup-${ts}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast('Exporterat JSON', 'ok');
+        } catch (e) {
+          console.error('Export failed', e);
+          showToast('Export misslyckades', 'err');
+        }
+      })();
     });
 
     el.importBtn.addEventListener('click', async () => {
@@ -760,6 +926,28 @@ Anteckningar: ${item.notes || '-'}`;
           const text = await file.text();
           const json = JSON.parse(text);
           if (!json || !Array.isArray(json.items)) throw new Error('Felaktig fil');
+          // If imported items include full photo data (legacy or exported), store them in IndexedDB and adjust items
+          for (const it of json.items) {
+            // If item contains photo (dataURL), move it into IndexedDB and generate photoKey
+            if (it.photo && !it.photoKey) {
+              try {
+                const photoKey = `${(it.plate||'p')}_${Date.now()}_${Math.floor(Math.random()*1000)}`;
+                // store full image
+                // eslint-disable-next-line no-await-in-loop
+                await idbPut(photoKey, it.photo);
+                it.photoKey = photoKey;
+                // keep thumbnail if present or create one
+                if (!it.photoThumb) {
+                  try {
+                    // eslint-disable-next-line no-await-in-loop
+                    it.photoThumb = await createThumbnailFromDataUrl(it.photo, 200);
+                  } catch {}
+                }
+                // remove full data from JSON payload to keep localStorage small
+                delete it.photo;
+              } catch (e) { console.warn('Could not import image into IndexedDB', e); }
+            }
+          }
           localStorage.setItem(DB_KEY, JSON.stringify(json));
           renderList();
           // clear any loaded form preview
@@ -871,6 +1059,8 @@ Anteckningar: ${item.notes || '-'}`;
       const sure = confirm('Ta bort bilden från formuläret? Detta påverkar inte redan sparade poster.');
       if (!sure) return;
       el.photoPreviewImg.src = '';
+      delete el.photoPreviewImg.dataset.thumb;
+      delete el.photoPreviewImg.dataset.photoKey;
       el.photoPreview.style.display = 'none';
       showToast('Bilden togs bort från formuläret', 'ok');
     });
@@ -938,7 +1128,7 @@ Anteckningar: ${item.notes || '-'}`;
       el.cameraModal.setAttribute('aria-hidden', 'true');
     }
 
-    function captureFromCamera() {
+    async function captureFromCamera() {
       try {
         const video = el.cameraVideo;
         const w = video.videoWidth;
@@ -954,6 +1144,11 @@ Anteckningar: ${item.notes || '-'}`;
         const ctx = canvas.getContext('2d');
         ctx.drawImage(video, 0, 0, targetW, targetH);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+        // create thumbnail
+        try {
+          const thumb = await createThumbnailFromDataUrl(dataUrl, 200);
+          el.photoPreviewImg.dataset.thumb = thumb;
+        } catch (e) { delete el.photoPreviewImg.dataset.thumb; }
         // set preview and close camera
         el.photoPreviewImg.src = dataUrl;
         el.photoPreview.style.display = 'block';
